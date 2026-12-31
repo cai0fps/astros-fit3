@@ -27,9 +27,8 @@
 #define BODY_CY     184
 #define STAR_N      12
 
-/* Largest raw (1x) = Saturn 120x80 = 4864 B; largest 2x = 240x160 = 19264 B */
-#define MAX_RAW_1X  4864u
-#define MAX_RAW_2X  19264u
+/* Largest raw native sprite = Saturn 184x120 = 11104 B */
+#define MAX_RAW_SZ  11104u
 
 #define C_CYAN      0x5e7f
 #define C_DIM       0x6b4d
@@ -128,46 +127,17 @@ static void sync_date(AstroState *s) {
     s->base_days = DEFAULT_DAY;
 }
 
-/* Decompress 1x sprite and upscale 2x directly into LV_IMG_CF_INDEXED_4BIT px_buf.
+/* Decompress native 1:1 sprite directly into LV_IMG_CF_INDEXED_4BIT px_buf.
  * For Moon (body == 0), apply exact curved terminator shadow per-pixel using
- * reserved palette index 1 — zero slice bugs, zero extra LVGL objects! */
+ * reserved palette index 1 — zero slice bugs, zero pixel-doubling blur! */
 static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
     const PlanetAsset *pa = &PLANETS[s->body];
-    u8 *tmp = (u8 *)app_malloc(MAX_RAW_1X);
-    if (!tmp) return;
+    u32 w = pa->w, h = pa->h;
+    u32 stride = (w + 1u) >> 1;
 
-    fill8(tmp, 0, pa->raw_len);
-    rle_decode(pa->rle, pa->rle_len, tmp, pa->raw_len);
-
-    u32 w1 = pa->w, h1 = pa->h;
-    u32 s1 = (w1 + 1u) >> 1;
-    u32 w2 = w1 << 1, h2 = h1 << 1;
-    u32 s2 = w1; /* w2 / 2 bytes per row */
-
-    /* Copy 64-byte BGRA8888 palette */
-    mcopy(s->px_buf, tmp, 64u);
-
-    /* Upscale pixels 2x horizontally (each nibble duplicated into a full byte!)
-     * and 2x vertically (each row copied twice) */
-    const u8 *src_px = tmp + 64u;
+    fill8(s->px_buf, 0, MAX_RAW_SZ);
+    rle_decode(pa->rle, pa->rle_len, s->px_buf, pa->raw_len);
     u8 *dst_px = s->px_buf + 64u;
-    for (u32 y = 0; y < h1; y++) {
-        const u8 *srow = src_px + y * s1;
-        u8 *drow0 = dst_px + (y * 2u) * s2;
-        u8 *drow1 = drow0 + s2;
-        for (u32 x = 0; x < s1; x++) {
-            u8 b = srow[x];
-            u8 hi = (u8)(b >> 4);
-            u8 lo = (u8)(b & 0x0fu);
-            u8 b_hi = (u8)((hi << 4) | hi);
-            u8 b_lo = (u8)((lo << 4) | lo);
-            drow0[x * 2u]      = b_hi;
-            drow0[x * 2u + 1u] = b_lo;
-            drow1[x * 2u]      = b_hi;
-            drow1[x * 2u + 1u] = b_lo;
-        }
-    }
-    app_free(tmp);
 
     /* Per-pixel lunar phase shadow (index 1 = smooth night color) */
     if (s->body == 0) {
@@ -179,10 +149,10 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
 
         i32 c1000 = cos_phase_x1000(p1000); /* +1000 = New, -1000 = Full */
         int waxing = (p1000 <= 500u);
-        i32 r = 90;
-        i32 half = (i32)(w2 >> 1);
-        for (i32 y = 0; y < (i32)h2; y++) {
-            i32 yc = y - (i32)(h2 >> 1);
+        i32 r = (i32)(w * 47u / 100u);
+        i32 half = (i32)(w >> 1);
+        for (i32 y = 0; y < (i32)h; y++) {
+            i32 yc = y - (i32)(h >> 1);
             i32 r2 = r * r - yc * yc;
             if (r2 <= 0) continue;
             i32 hw = (i32)isqrt_u32((u32)r2);
@@ -190,8 +160,8 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
             i32 x_start = waxing ? (half - hw) : (half - term);
             i32 x_end   = waxing ? (half + term) : (half + hw);
             if (x_start < 0) x_start = 0;
-            if (x_end >= (i32)w2) x_end = (i32)w2 - 1;
-            u8 *row = dst_px + (u32)y * s2;
+            if (x_end >= (i32)w) x_end = (i32)w - 1;
+            u8 *row = dst_px + (u32)y * stride;
             for (i32 x = x_start; x <= x_end; x++) {
                 u32 bi = (u32)x >> 1;
                 u8 bv = row[bi];
@@ -204,14 +174,14 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
         }
     }
 
-    s->cur_w2 = (u16)w2;
-    s->cur_h2 = (u16)h2;
-    s->img_dsc.hdr = ICON_HDR_I4(w2, h2);
-    s->img_dsc.data_size = 64u + h2 * s2;
+    s->cur_w2 = (u16)w;
+    s->cur_h2 = (u16)h;
+    s->img_dsc.hdr = ICON_HDR_I4(w, h);
+    s->img_dsc.data_size = pa->raw_len;
     s->img_dsc.data = s->px_buf;
     s->img_dsc.pad = 0;
     lv_img_set_src(s->img_obj, &s->img_dsc);
-    lv_obj_set_pos(s->img_obj, BODY_CX - (i32)w2 / 2, BODY_CY - (i32)h2 / 2);
+    lv_obj_set_pos(s->img_obj, BODY_CX - (i32)w / 2, BODY_CY - (i32)h / 2);
 }
 
 static void render_clock(AstroState *s, u32 now, i32 cur_day, u32 hh, u32 mn) {
@@ -294,7 +264,7 @@ static void *astro_create(lv_obj_t *root) {
     AstroState *s = (AstroState *)app_malloc(sizeof(AstroState));
     if (!s) return 0;
     fill8(s, 0, sizeof(AstroState));
-    s->px_buf = (u8 *)app_malloc(MAX_RAW_2X);
+    s->px_buf = (u8 *)app_malloc(MAX_RAW_SZ);
     if (!s->px_buf) { app_free(s); return 0; }
     s->last_day = -1;
     s->last_body = 0xff;
