@@ -75,11 +75,11 @@ def poly_mask(lon, lat, pts):
     return inside
 
 def render_moon(w=96, h=96):
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 45.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.47)
     u = np.arctan2(nx, np.maximum(1e-5, nz)) * 1.6
     v = np.arcsin(np.clip(ny, -1.0, 1.0)) * 1.8
-    regolith = fbm(u * 3.0, v * 3.0, 4, seed=11)
-    maria = fbm(u * 1.5 + 1.2, v * 1.5 - 0.7, 3, seed=23)
+    regolith = fbm(u * 2.2, v * 2.2, 3, seed=11)
+    maria = fbm(u * 1.4 + 1.2, v * 1.4 - 0.7, 2, seed=23)
     albedo = 0.60 + 0.34 * regolith
     albedo = np.where(maria < 0.44, albedo * (0.50 + 0.50 * np.clip(maria / 0.44, 0, 1)), albedo)
     for cx, cy, cr in ((-0.34, -0.24, 0.15), (0.28, 0.18, 0.12), (-0.10, 0.42, 0.12), (0.36, -0.32, 0.09)):
@@ -94,10 +94,10 @@ def render_moon(w=96, h=96):
     return rgb, alpha
 
 def render_sun(w=96, h=96):
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 39.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.41)
     dist = np.sqrt(r2)
-    gran = fbm(nx * 3.8, ny * 3.8, 4, seed=31)
-    turb = fbm(nx * 7.8 + gran * 1.4, ny * 7.8 - gran * 1.4, 3, seed=43)
+    gran = fbm(nx * 2.2, ny * 2.2, 2, seed=31)
+    turb = fbm(nx * 3.2 + gran * 0.9, ny * 3.2 - gran * 0.9, 2, seed=43)
     spot = np.exp(-((nx - 0.22)**2 + (ny + 0.14)**2) / 0.013) * 0.55
     temp = np.clip(0.55 + 0.48 * turb - 0.34 * (1.0 - nz) - spot, 0.0, 1.0)
     r = np.clip(255.0 * (0.68 + 0.32 * temp), 0, 255)
@@ -113,7 +113,7 @@ def render_sun(w=96, h=96):
     return rgb, alpha
 
 def render_mars(w=96, h=96):
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 45.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.47)
     u = np.arctan2(nx, np.maximum(1e-5, nz)) * 1.4
     v = np.arcsin(np.clip(ny, -1.0, 1.0)) * 1.6
     n = fbm(u * 2.5, v * 2.5, 4, seed=67)
@@ -131,7 +131,7 @@ def render_mars(w=96, h=96):
     return rgb, alpha
 
 def render_jupiter(w=96, h=96):
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 45.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.47)
     u = np.arctan2(nx, np.maximum(1e-5, nz))
     v = np.arcsin(np.clip(ny, -1.0, 1.0))
     turb = fbm(u * 2.6, v * 4.5, 3, seed=83) - 0.5
@@ -150,7 +150,7 @@ def render_jupiter(w=96, h=96):
 
 def render_saturn(w=120, h=80):
     cx, cy = w / 2.0, h / 2.0
-    sr = 28.0
+    sr = h * 0.35
     nx, ny, nz, r2, inside = sphere_coords(w, h, sr, cx, cy)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
     dx = xx + 0.5 - cx; dy = yy + 0.5 - cy
@@ -183,7 +183,7 @@ def render_saturn(w=120, h=80):
 
 def render_earth_brazil(w=96, h=96):
     """Earth centered right on South America / Brazil (-52 deg lon, -14 deg lat)."""
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 45.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.47)
     # Approximate lat/lon centered at (-52, -14)
     lat = -np.degrees(np.arcsin(np.clip(ny, -1.0, 1.0))) - 14.0
     lon = np.degrees(np.arctan2(nx, np.maximum(1e-5, nz))) - 52.0
@@ -269,7 +269,7 @@ def render_earth_brazil(w=96, h=96):
     return rgb, alpha
 
 def render_neptune(w=96, h=96):
-    nx, ny, nz, r2, inside = sphere_coords(w, h, 45.0)
+    nx, ny, nz, r2, inside = sphere_coords(w, h, w * 0.47)
     u = np.arctan2(nx, np.maximum(1e-5, nz))
     v = np.arcsin(np.clip(ny, -1.0, 1.0))
     turb = fbm(u * 2.2, v * 3.8, 3, seed=131) - 0.5
@@ -288,9 +288,7 @@ def quantize_i4(rgb, alpha, seed=1, reserve_shadow=False):
     h, w, _ = rgb.shape
     solid = alpha >= 128
     rgb_c = np.clip(rgb, 0.0, 255.0)
-    bmat = np.tile(BAYER4, (h // 4 + 1, w // 4 + 1))[:h, :w]
-    dithered = np.clip(rgb_c + bmat[..., None] * 16.0, 0.0, 255.0)
-
+    # No heavy Bayer dithering: crisp clean bands & MUCH better RLE compression!
     k = 14 if reserve_shadow else 15
     start_idx = 2 if reserve_shadow else 1
 
@@ -301,7 +299,7 @@ def quantize_i4(rgb, alpha, seed=1, reserve_shadow=False):
         d = np.min([((pts - c) ** 2).sum(axis=1) for c in cent], axis=0)
         cent.append(pts[np.argmax(d)])
     cent = np.array(cent, dtype=np.float64)
-    for _ in range(28):
+    for _ in range(32):
         lab = np.argmin(((pts[:, None, :] - cent[None]) ** 2).sum(axis=2), axis=1)
         for i in range(k):
             if (lab == i).any():
@@ -309,15 +307,13 @@ def quantize_i4(rgb, alpha, seed=1, reserve_shadow=False):
 
     pal = bytearray(4 * 16) # index 0 = transparent (0,0,0,0)
     if reserve_shadow:
-        # index 1 = smooth dark lunar night side (B=28, G=22, R=18, A=255)
         pal[4:8] = bytes((28, 22, 18, 255))
     for i, c in enumerate(cent, start_idx):
         r, g, b = (int(round(np.clip(v, 0, 255))) for v in c)
         pal[4*i:4*i+4] = bytes((b, g, r, 255))
 
     idx = np.zeros((h, w), dtype=np.uint8)
-    dpts = dithered[solid].reshape(-1, 3)
-    idx[solid] = (np.argmin(((dpts[:, None, :] - cent[None]) ** 2).sum(axis=2), axis=1) + start_idx).astype(np.uint8)
+    idx[solid] = (np.argmin(((pts[:, None, :] - cent[None]) ** 2).sum(axis=2), axis=1) + start_idx).astype(np.uint8)
 
     stride = (w + 1) // 2
     body = bytearray(h * stride)
@@ -329,7 +325,7 @@ def quantize_i4(rgb, alpha, seed=1, reserve_shadow=False):
             else:
                 body[y * stride + (x >> 1)] |= v
 
-    # Preview RGBA upscaled 2x (matching watch!)
+    # Native 1:1 RGBA preview (zero pixel-doubling blur!)
     prev = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     px = prev.load()
     for y in range(h):
@@ -338,8 +334,7 @@ def quantize_i4(rgb, alpha, seed=1, reserve_shadow=False):
             if ki > 0:
                 bb, gg, rr, aa = pal[4*ki:4*ki+4]
                 px[x, y] = (rr, gg, bb, aa)
-    prev2x = prev.resize((w * 2, h * 2), Image.NEAREST)
-    return bytes(pal) + bytes(body), prev2x
+    return bytes(pal) + bytes(body), prev
 
 def rle_encode(raw: bytes) -> bytes:
     out = bytearray(); n = len(raw); i = 0
@@ -372,13 +367,13 @@ def rle_decode_check(enc: bytes, expected_len: int) -> bytes:
     return bytes(out)
 
 PLANETS = [
-    ("lua",     render_moon,         96,  96, True),
-    ("sol",     render_sun,          96,  96, False),
-    ("marte",   render_mars,         96,  96, False),
-    ("jupiter", render_jupiter,      96,  96, False),
-    ("saturno", render_saturn,      120,  80, False),
-    ("terra",   render_earth_brazil, 96,  96, False),
-    ("netuno",  render_neptune,      96,  96, False),
+    ("lua",     render_moon,         132, 132, True),
+    ("sol",     render_sun,          132, 132, False),
+    ("marte",   render_mars,         132, 132, False),
+    ("jupiter", render_jupiter,      132, 132, False),
+    ("saturno", render_saturn,       184, 120, False),
+    ("terra",   render_earth_brazil, 132, 132, False),
+    ("netuno",  render_neptune,      132, 132, False),
 ]
 
 def main():
@@ -429,9 +424,10 @@ def main():
             # Preview exact waning gibbous phase (2026-12-30 ~ 60% waning, right side dark)
             ppx = prev2x.load()
             pw, ph = prev2x.size
+            rr = int(w * 0.47)
             for yy in range(ph):
                 yc = yy - ph // 2
-                r2 = 90*90 - yc*yc
+                r2 = rr * rr - yc * yc
                 if r2 <= 0: continue
                 hw = int(math.isqrt(r2))
                 term = int(hw * 0.14)
@@ -439,7 +435,7 @@ def main():
                     if 0 <= xx < pw and ppx[xx, yy][3] > 0:
                         ppx[xx, yy] = (18, 22, 28, 255)
 
-        im.paste(prev2x, (128 - w, 184 - h), prev2x)
+        im.paste(prev2x, (128 - w // 2, 184 - h // 2), prev2x)
         d.text((128, 352), "21:58", fill=(255, 255, 255), font=f_time, anchor="mm")
         im.save(os.path.join(IMG_DIR, f"{slug}.png"))
         previews.append(im)
