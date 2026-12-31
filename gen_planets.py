@@ -221,16 +221,16 @@ def render_earth_brazil(w=96, h=96):
 
     tex = fbm(nx * 4.0 + 1.0, ny * 4.0 - 0.5, 3, seed=107)
 
-    # Other land (Andes/Argentina/Peru/CA/Africa)
-    r = np.where(sa | ca | af, 128.0 + 38.0 * tex, r)
-    g = np.where(sa | ca | af, 118.0 + 34.0 * tex, g)
-    b = np.where(sa | ca | af, 72.0 + 24.0 * tex, b)
+    # Other land (rest of South America, Central America, Africa) in natural green/earth tones
+    r = np.where(sa | ca | af, 56.0 + 34.0 * tex, r)
+    g = np.where(sa | ca | af, 134.0 + 38.0 * tex, g)
+    b = np.where(sa | ca | af, 52.0 + 22.0 * tex, b)
 
-    # Andes spine in warm brown-gray
-    andes = sa & (lon < -68) & (lat < 5) & (lat > -45)
-    r = np.where(andes, 138.0 + 26.0 * tex, r)
-    g = np.where(andes, 114.0 + 22.0 * tex, g)
-    b = np.where(andes, 88.0 + 18.0 * tex, b)
+    # Subtle natural Andes ridge (lighter olive/brown-green)
+    andes = sa & (lon < -69) & (lat < 4) & (lat > -42)
+    r = np.where(andes, 118.0 + 24.0 * tex, r)
+    g = np.where(andes, 114.0 + 20.0 * tex, g)
+    b = np.where(andes, 78.0 + 16.0 * tex, b)
 
     # BRAZIL prominently in lush emerald green (Amazon) + golden-green cerrado/northeast!
     br_amazon = br & (lat > -12) & (lon < -47)
