@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* lua_astro.c v8 (v1.2.0): Giant Animated 3D Moon & Planets Viewer (.f3x)
+/* lua_astro.c v11 (v1.3.0): Minimalist AMOLED 3D Moon & Planets Viewer (.f3x)
  * for Samsung Galaxy Fit3 (SM-R390, R390XXU0AZA3, fit3-toolkit).
  *
- * Upgrades vs v7:
- *   - 2x crisp pixel upscale on decompress: 192x192 planets, 240x160 Saturn!
- *   - Per-pixel real-time lunar phase shadow (using reserved palette index 1):
- *     zero slice bugs, zero gaps, zero extra LVGL objects!
- *   - Earth centered on South America with Brazil highlighted in emerald green!
- *   - Smooth live animations: twinkling starfield + gentle orbital float (+-5 px)!
+ * Features:
+ *   - Crisp native 1:1 RLE sprites (132x132, Saturn 184x120) — zero 2x blur
+ *   - Per-pixel real-time lunar phase shadow (using reserved palette index 1)
+ *   - Earth centered on South America with natural continents & Brazil
+ *   - Subtle twinkling starfield (planet stays steady & centered)
  *   - Long-press anywhere to cycle:
  *       Lua -> Sol -> Marte -> Jupiter -> Saturno -> Terra -> Netuno
  */
@@ -41,10 +40,8 @@ typedef struct {
     u8 last_body;
     u8 anim_t;
     u8 tick_div;
-    u16 cur_w2, cur_h2;
-    u8 *px_buf;       /* 2x upscaled LV_IMG_CF_INDEXED_4BIT buffer */
+    u8 *px_buf;       /* native LV_IMG_CF_INDEXED_4BIT buffer */
     Icon img_dsc;
-    u8 w_buf[WEATHER_SZ];
 
     lv_obj_t *img_obj;
     lv_obj_t *stars[STAR_N];
@@ -113,24 +110,29 @@ static void sync_date(AstroState *s) {
         s->base_days = (i32)(rtc / DAY_SEC);
         return;
     }
-    u8 total = 0;
-    fill8(s->w_buf, 0, sizeof(s->w_buf));
-    if (WEATHER_GET(s->w_buf, 1u, 0u, &total) > 0) {
-        u32 ms = (u32)s->w_buf[224] | ((u32)s->w_buf[225] << 8) |
-                 ((u32)s->w_buf[226] << 16) | ((u32)s->w_buf[227] << 24);
-        u32 wu = ms / 1000u;
-        if (wu >= 1577836800u && wu <= 2208988800u) {
-            s->base_days = (i32)(wu / DAY_SEC);
-            return;
+    u8 *w_buf = (u8 *)app_malloc(WEATHER_SZ);
+    if (w_buf) {
+        u8 total = 0;
+        fill8(w_buf, 0, WEATHER_SZ);
+        if (WEATHER_GET(w_buf, 1u, 0u, &total) > 0) {
+            u32 ms = (u32)w_buf[224] | ((u32)w_buf[225] << 8) |
+                     ((u32)w_buf[226] << 16) | ((u32)w_buf[227] << 24);
+            u32 wu = ms / 1000u;
+            if (wu >= 1577836800u && wu <= 2208988800u) {
+                s->base_days = (i32)(wu / DAY_SEC);
+                app_free(w_buf);
+                return;
+            }
         }
+        app_free(w_buf);
     }
     s->base_days = DEFAULT_DAY;
 }
 
 /* Decompress native 1:1 sprite directly into LV_IMG_CF_INDEXED_4BIT px_buf.
  * For Moon (body == 0), apply exact curved terminator shadow per-pixel using
- * reserved palette index 1 — zero slice bugs, zero pixel-doubling blur! */
-static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
+ * reserved palette index 1 — zero slice bugs, zero Full-Moon edge artifacts. */
+static void load_body_native(AstroState *s, i32 cur_day, u32 sod) {
     const PlanetAsset *pa = &PLANETS[s->body];
     u32 w = pa->w, h = pa->h;
     u32 stride = (w + 1u) >> 1;
@@ -139,7 +141,6 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
     rle_decode(pa->rle, pa->rle_len, s->px_buf, pa->raw_len);
     u8 *dst_px = s->px_buf + 64u;
 
-    /* Per-pixel lunar phase shadow (index 1 = smooth night color) */
     if (s->body == 0) {
         i32 sec_rel = (cur_day - 10962) * (i32)DAY_SEC + (i32)sod - 65640;
         i32 mod_s = sec_rel % (i32)SYNODIC_SEC;
@@ -157,6 +158,8 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
             if (r2 <= 0) continue;
             i32 hw = (i32)isqrt_u32((u32)r2);
             i32 term = (hw * c1000) / 1000;
+            i32 dark_w = hw + term;
+            if (dark_w <= 0) continue; /* Full Moon edge fix */
             i32 x_start = waxing ? (half - hw) : (half - term);
             i32 x_end   = waxing ? (half + term) : (half + hw);
             if (x_start < 0) x_start = 0;
@@ -174,8 +177,6 @@ static void load_body_2x(AstroState *s, i32 cur_day, u32 sod) {
         }
     }
 
-    s->cur_w2 = (u16)w;
-    s->cur_h2 = (u16)h;
     s->img_dsc.hdr = ICON_HDR_I4(w, h);
     s->img_dsc.data_size = pa->raw_len;
     s->img_dsc.data = s->px_buf;
@@ -202,16 +203,9 @@ static void render_clock(AstroState *s, u32 now, i32 cur_day, u32 hh, u32 mn) {
     }
 }
 
-static void step_anim(AstroState *s) {
-    /* Smooth vertical orbital bob (+-5 px) */
-    static const i32 bob_lut[16] = { 0, 2, 4, 5, 5, 4, 2, 0, -2, -4, -5, -5, -4, -2, 0, 0 };
-    s->anim_t = (u8)((s->anim_t + 1u) & 15u);
-    i32 by = bob_lut[s->anim_t];
-    if (s->img_obj && s->cur_w2) {
-        lv_obj_set_pos(s->img_obj, BODY_CX - (i32)s->cur_w2 / 2, BODY_CY - (i32)s->cur_h2 / 2 + by);
-    }
-
-    /* Gentle twinkling starfield */
+static void step_stars(AstroState *s) {
+    /* Subtle twinkling starfield only (planet stays steady & centered) */
+    s->anim_t = (u8)((s->anim_t + 1u) & 7u);
     for (int i = 0; i < STAR_N; i++) {
         u32 ph = (u32)(s->anim_t + i * 3u) & 7u;
         u16 col = (ph == 0) ? C_WHITE : (ph <= 2) ? ((i % 3 == 0) ? C_CYAN : C_MID) : (ph <= 5) ? C_DIM : 0x2104;
@@ -219,31 +213,7 @@ static void step_anim(AstroState *s) {
     }
 }
 
-static void on_hold_cb(lv_event_t *e) {
-    if (lv_event_get_code(e) != EV_LONG_PRESSED) return;
-    AstroState *s = (AstroState *)lv_event_get_user_data(e);
-    s->body = (u8)((s->body + 1) % 7);
-    s->last_body = 0xff;
-    motor_once(1, 1);
-
-    u32 now = RTC_UNIX_SEC();
-    i32 cur_day = (now >= 1577836800u && now <= 2208988800u) ? (i32)(now / DAY_SEC) : s->base_days;
-    u32 sod = (now >= 1577836800u && now <= 2208988800u) ? (now % DAY_SEC) : 0;
-    load_body_2x(s, cur_day, sod);
-    s->last_body = s->body;
-    s->last_day = cur_day;
-}
-
-static void tick_cb(lv_timer_t *t) {
-    AstroState *s = (AstroState *)timer_user_data(t);
-    step_anim(s);
-
-    s->tick_div++;
-    if (s->tick_div < 5u) return; /* clock + keep_screen_on every ~1s */
-    s->tick_div = 0;
-
-    (void)KEEP_SCREEN_ON(1);
-
+static void refresh_now(AstroState *s, int force_body) {
     u32 now = RTC_UNIX_SEC();
     i32 cur_day = s->base_days;
     u32 hh = 0, mn = 0, sod = 0;
@@ -253,11 +223,32 @@ static void tick_cb(lv_timer_t *t) {
         hh = sod / 3600u;
         mn = (sod % 3600u) / 60u;
     }
-    if (cur_day != s->last_day) {
+    if (force_body || s->body != s->last_body || cur_day != s->last_day) {
+        load_body_native(s, cur_day, sod);
+        s->last_body = s->body;
         s->last_day = cur_day;
-        load_body_2x(s, cur_day, sod);
     }
     render_clock(s, now, cur_day, hh, mn);
+}
+
+static void on_hold_cb(lv_event_t *e) {
+    if (lv_event_get_code(e) != EV_LONG_PRESSED) return;
+    AstroState *s = (AstroState *)lv_event_get_user_data(e);
+    s->body = (u8)((s->body + 1) % 7);
+    motor_once(1, 1);
+    refresh_now(s, 1);
+}
+
+static void tick_cb(lv_timer_t *t) {
+    AstroState *s = (AstroState *)timer_user_data(t);
+    step_stars(s);
+
+    s->tick_div++;
+    if (s->tick_div < 4u) return; /* clock + keep_screen_on every ~1s */
+    s->tick_div = 0;
+
+    (void)KEEP_SCREEN_ON(1);
+    refresh_now(s, 0);
 }
 
 static void *astro_create(lv_obj_t *root) {
@@ -291,15 +282,8 @@ static void *astro_create(lv_obj_t *root) {
     s->l_time = mk_text(bg, 0, 326, 256, FT_POINT, C_WHITE, ALIGN_CENTER, "--:--");
     lv_obj_clear_flag(s->l_time, FL_CLICKABLE);
 
-    u32 now = RTC_UNIX_SEC();
-    i32 cur_day = (now >= 1577836800u && now <= 2208988800u) ? (i32)(now / DAY_SEC) : s->base_days;
-    u32 sod = (now >= 1577836800u && now <= 2208988800u) ? (now % DAY_SEC) : 0;
-    load_body_2x(s, cur_day, sod);
-    s->last_body = s->body;
-    s->last_day = cur_day;
-    render_clock(s, now, cur_day, sod / 3600u, (sod % 3600u) / 60u);
-
-    s->timer = lv_timer_create(tick_cb, 200, s);
+    refresh_now(s, 1);
+    s->timer = lv_timer_create(tick_cb, 250, s);
     return s;
 }
 
