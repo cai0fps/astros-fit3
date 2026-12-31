@@ -4,13 +4,7 @@
 
 Minimalist AMOLED **real-time Moon phase & Solar System 3D viewer** with date and live clock for **Samsung Galaxy Fit 3 (`SM-R390`, firmware `R390XXU0AZA3`)** via `fit3-toolkit`.
 
-![Astros Fit3 Gallery](images/gallery.png)
-
-## The 7 Celestial Bodies (`v1.1.0`)
-
-| Moon | Sun | Mars | Jupiter | Saturn | Earth | Neptune |
-|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| ![Moon](images/lua.png) | ![Sun](images/sol.png) | ![Mars](images/marte.png) | ![Jupiter](images/jupiter.png) | ![Saturn](images/saturno.png) | ![Earth](images/terra.png) | ![Neptune](images/netuno.png) |
+![Astros Fit3 Gallery](images/gallery.png?v=1.1.0)
 
 ## Features
 
