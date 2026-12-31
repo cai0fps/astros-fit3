@@ -2,6 +2,14 @@
 
 Visualizador minimalista AMOLED de **Lua (fase real offline) & Planetas do Sistema Solar** com data e relógio ao vivo para **Samsung Galaxy Fit 3 (`SM-R390`, firmware `R390XXU0AZA3`)** via `fit3-toolkit`.
 
+![Galeria Astros Fit3](images/gallery.png)
+
+## Os 7 Astros
+
+| Lua | Sol | Marte | Júpiter | Saturno | Terra | Netuno |
+|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| ![Lua](images/lua.png) | ![Sol](images/sol.png) | ![Marte](images/marte.png) | ![Júpiter](images/jupiter.png) | ![Saturno](images/saturno.png) | ![Terra](images/terra.png) | ![Netuno](images/netuno.png) |
+
 ## Funcionalidades
 
 - **Tela ultra-limpa AMOLED** (fundo preto puro, zero poluição de botões):
