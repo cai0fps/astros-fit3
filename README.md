@@ -1,45 +1,54 @@
 # Astros Fit3 (`.f3x`)
 
-Visualizador minimalista AMOLED de **Lua (fase real offline) & Planetas do Sistema Solar** com data e relógio ao vivo para **Samsung Galaxy Fit 3 (`SM-R390`, firmware `R390XXU0AZA3`)** via `fit3-toolkit`.
+**English** | [Português (Brasil)](README.pt-BR.md)
 
-![Galeria Astros Fit3](images/gallery.png)
+Minimalist AMOLED **real-time Moon phase & Solar System 3D viewer** with date and live clock for **Samsung Galaxy Fit 3 (`SM-R390`, firmware `R390XXU0AZA3`)** via `fit3-toolkit`.
 
-## Os 7 Astros
+![Astros Fit3 Gallery](images/gallery.png)
 
-| Lua | Sol | Marte | Júpiter | Saturno | Terra | Netuno |
+## The 7 Celestial Bodies (`v1.1.0`)
+
+| Moon | Sun | Mars | Jupiter | Saturn | Earth | Neptune |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| ![Lua](images/lua.png) | ![Sol](images/sol.png) | ![Marte](images/marte.png) | ![Júpiter](images/jupiter.png) | ![Saturno](images/saturno.png) | ![Terra](images/terra.png) | ![Netuno](images/netuno.png) |
+| ![Moon](images/lua.png) | ![Sun](images/sol.png) | ![Mars](images/marte.png) | ![Jupiter](images/jupiter.png) | ![Saturn](images/saturno.png) | ![Earth](images/terra.png) | ![Neptune](images/netuno.png) |
 
-## Funcionalidades
+## Features
 
-- **Tela ultra-limpa AMOLED** (fundo preto puro, zero poluição de botões):
-  - **Topo:** Data atual (`DD/MM/AAAA`)
-  - **Centro:** Astro grande em 40 fatias suaves + estrelinhas
-  - **Rodapé:** Relógio ao vivo (`HH:MM`)
-- **Toque longo (`long press`)** em qualquer ponto da tela alterna entre **7 astros** (com vibração suave):
-  1. **Lua** — fase lunar calculada offline (época `2000-01-06 18:14 UTC`, mês sinódico `29,530588 d`)
-  2. **Sol**
-  3. **Marte**
-  4. **Júpiter** (faixas + Grande Mancha Vermelha)
-  5. **Saturno** (esfera + anéis)
-  6. **Terra** (oceanos, continentes e nuvem)
-  7. **Netuno**
-- **Data sincronizada** via RTC (`0x2c0cba4c`) com fallback automático pelo cache de **Clima da Samsung** (`0x2c1098dc`).
-- **Baixo consumo:** o astro só é redesenhado quando muda de planeta ou vira o dia.
+- **Clean AMOLED layout** (pure black background, zero button clutter):
+  - **Top:** Current date (`DD/MM/YYYY`)
+  - **Center:** 3D ray-shaded sprite over a minimal starfield
+  - **Bottom:** Live clock (`HH:MM`)
+- **Long-press anywhere on the screen** to cycle through **7 bodies** (with gentle haptic feedback):
+  1. **Moon** (`112×112`) — procedural lunar maria/craters with **dynamic real-time phase shadow** (epoch `2000-01-06 18:14 UTC`, synodic month `29.530588 d`)
+  2. **Sun** (`112×112`) — solar granulation, sunspot & corona glow
+  3. **Mars** (`112×112`) — rusty terrain & polar ice cap
+  4. **Jupiter** (`112×112`) — turbulent bands & Great Red Spot
+  5. **Saturn** (`156×104`) — tilted elliptical rings, Cassini division & planet shadow
+  6. **Earth** (`112×112`) — oceans, continents, clouds & atmospheric rim
+  7. **Neptune** (`112×112`) — deep blue bands & Great Dark Spot
+- **3D Sprite Compression:** `LV_IMG_CF_INDEXED_4BIT` (15 colors + transparent) with Bayer 4×4 ordered dithering and PackBits-style RLE compression, decompressed on demand into a single **8,176-byte** heap buffer (`29,280 B` image / `32,768 B` `.f3x` limit).
+- **Date Sync:** uses RTC (`0x2c0cba4c`) with automatic fallback to Samsung Weather cache (`0x2c1098dc`).
 
-## Compilação (freestanding ARM Cortex-M4)
+## Files
 
-Requer [`yksen/fit3-toolkit`](https://github.com/yksen/fit3-toolkit) e `arm-none-eabi-gcc`:
+- `lua_astro.c` — freestanding ARM Cortex-M4 `.f3x` app source
+- `planets_data.h` — RLE-compressed 3D planet sprites
+- `gen_planets.py` — procedural Python/NumPy generator for sprites & preview PNGs
+
+## Build
+
+Requires [`yksen/fit3-toolkit`](https://github.com/yksen/fit3-toolkit) and `arm-none-eabi-gcc`:
 
 ```bash
+python3 gen_planets.py
 python3 src/f3x/build_f3x.py lua_astro.c lua_astro.f3x --name "Lua Astro"
 python3 src/f3x/build_f3x.py --check lua_astro.f3x
 ```
 
-## Instalação
+## Install
 
-Baixe `lua_astro.f3x` na aba **Releases** e instale pelo `fit3-toolkit` no celular.
+Download `lua_astro.f3x` from the [Releases](https://github.com/cai0fps/astros-fit3/releases) page and install it via `fit3-toolkit`.
 
-## Licença
+## License
 
 Apache-2.0
